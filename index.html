@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chat Antar Perangkat</title>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px;
+    }
+    h1 { margin-bottom: 16px; font-size: 1.5rem; }
+    .card {
+      background: #1e293b;
+      border-radius: 16px;
+      padding: 20px;
+      width: 100%;
+      max-width: 480px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+    }
+    .id-box {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 12px;
+      margin: 12px 0;
+      word-break: break-all;
+      font-family: monospace;
+      font-size: 0.95rem;
+    }
+    .row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    input {
+      flex: 1;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: white;
+      font-size: 1rem;
+    }
+    button {
+      padding: 12px 18px;
+      border: none;
+      border-radius: 10px;
+      background: #3b82f6;
+      color: white;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    button:disabled {
+      background: #475569;
+      cursor: not-allowed;
+    }
+    button.secondary {
+      background: #64748b;
+    }
+    #status {
+      margin: 8px 0 16px;
+      font-size: 0.9rem;
+      color: #94a3b8;
+    }
+    #chat-box {
+      height: 320px;
+      overflow-y: auto;
+      background: #0f172a;
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .msg {
+      max-width: 80%;
+      padding: 10px 14px;
+      border-radius: 14px;
+      font-size: 0.95rem;
+      line-height: 1.4;
+    }
+    .msg.me {
+      align-self: flex-end;
+      background: #3b82f6;
+      border-bottom-right-radius: 4px;
+    }
+    .msg.other {
+      align-self: flex-start;
+      background: #334155;
+      border-bottom-left-radius: 4px;
+    }
+    .msg small {
+      display: block;
+      font-size: 0.7rem;
+      opacity: 0.7;
+      margin-top: 4px;
+    }
+  </style>
+</head>
+<body>
+  <h1>Chat Antar Perangkat</h1>
+
+  <div class="card">
+    <div>ID Perangkat Ini:</div>
+    <div class="id-box" id="my-id">Menunggu...</div>
+
+    <div class="row">
+      <input type="text" id="peer-id" placeholder="Masukkan ID perangkat lain">
+      <button id="connect-btn" onclick="connectToPeer()">Hubungkan</button>
+    </div>
+
+    <div id="status">Status: Belum terhubung</div>
+
+    <div id="chat-box"></div>
+
+    <div class="row">
+      <input type="text" id="message" placeholder="Ketik pesan..." disabled onkeydown="if(event.key==='Enter') sendMessage()">
+      <button id="send-btn" onclick="sendMessage()" disabled>Kirim</button>
+    </div>
+  </div>
+
+  <script>
+    let peer = null;
+    let conn = null;
+
+    // Inisialisasi Peer
+    peer = new Peer({
+      debug: 1
+    });
+
+    peer.on('open', (id) => {
+      document.getElementById('my-id').textContent = id;
+      setStatus('Siap. Bagikan ID ini ke perangkat lain.');
+    });
+
+    peer.on('connection', (connection) => {
+      conn = connection;
+      setupConnection();
+      setStatus('Terhubung dengan: ' + conn.peer);
+      enableChat(true);
+    });
+
+    peer.on('error', (err) => {
+      console.error(err);
+      setStatus('Error: ' + err.type);
+    });
+
+    function connectToPeer() {
+      const peerId = document.getElementById('peer-id').value.trim();
+      if (!peerId) {
+        alert('Masukkan ID perangkat lain dulu');
+        return;
+      }
+
+      conn = peer.connect(peerId);
+      setupConnection();
+      setStatus('Menghubungkan ke ' + peerId + '...');
+    }
+
+    function setupConnection() {
+      conn.on('open', () => {
+        setStatus('Terhubung dengan: ' + conn.peer);
+        enableChat(true);
+      });
+
+      conn.on('data', (data) => {
+        addMessage(data, 'other');
+      });
+
+      conn.on('close', () => {
+        setStatus('Koneksi terputus');
+        enableChat(false);
+      });
+    }
+
+    function sendMessage() {
+      const input = document.getElementById('message');
+      const text = input.value.trim();
+      if (!text || !conn || !conn.open) return;
+
+      conn.send(text);
+      addMessage(text, 'me');
+      input.value = '';
+      input.focus();
+    }
+
+    function addMessage(text, type) {
+      const box = document.getElementById('chat-box');
+      const div = document.createElement('div');
+      div.className = 'msg ' + type;
+      div.innerHTML = `${escapeHtml(text)}<small>${new Date().toLocaleTimeString()}</small>`;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function setStatus(text) {
+      document.getElementById('status').textContent = 'Status: ' + text;
+    }
+
+    function enableChat(enabled) {
+      document.getElementById('message').disabled = !enabled;
+      document.getElementById('send-btn').disabled = !enabled;
+      document.getElementById('connect-btn').disabled = enabled;
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+  </script>
+</body>
+</html>
