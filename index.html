@@ -2,81 +2,116 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Chat Antar Perangkat (Stabil)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Chat Multi Perangkat</title>
+  <script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: system-ui, sans-serif;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
       background: #0f172a;
       color: #e2e8f0;
-      min-height: 100vh;
-      padding: 16px;
+      height: 100vh;
+      height: 100dvh;
       display: flex;
       flex-direction: column;
+    }
+    header {
+      background: #1e293b;
+      padding: 14px 16px;
+      text-align: center;
+      border-bottom: 1px solid #334155;
+    }
+    header h1 {
+      font-size: 1.15rem;
+      margin-bottom: 8px;
+    }
+    .id-row {
+      display: flex;
+      justify-content: center;
       align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
     }
-    h1 { font-size: 1.4rem; margin-bottom: 12px; }
-    .card {
-      background: #1e293b;
-      border-radius: 16px;
-      padding: 20px;
-      width: 100%;
-      max-width: 520px;
-    }
-    .step {
+    #myId {
+      font-family: monospace;
+      font-size: 0.9rem;
       background: #0f172a;
-      border-radius: 12px;
-      padding: 14px;
-      margin-bottom: 14px;
+      padding: 7px 12px;
+      border-radius: 8px;
+      user-select: all;
+      max-width: 220px;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
-    .step h3 { font-size: 0.95rem; margin-bottom: 8px; color: #94a3b8; }
-    textarea {
-      width: 100%;
-      height: 90px;
-      background: #1e293b;
-      border: 1px solid #334155;
-      border-radius: 10px;
-      color: white;
-      padding: 10px;
-      font-size: 0.85rem;
-      resize: vertical;
-    }
-    .row { display: flex; gap: 8px; margin-top: 10px; }
-    button {
-      flex: 1;
-      padding: 12px;
+    .copy-btn {
+      background: #334155;
       border: none;
+      color: white;
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    .connect-box {
+      padding: 12px 16px;
+      background: #1e293b;
+      display: flex;
+      gap: 8px;
+      border-bottom: 1px solid #334155;
+    }
+    .connect-box input {
+      flex: 1;
+      padding: 12px 14px;
       border-radius: 10px;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: white;
+      font-size: 0.95rem;
+    }
+    .connect-box button {
+      padding: 0 16px;
+      border-radius: 10px;
+      border: none;
       background: #3b82f6;
       color: white;
       font-weight: 600;
       cursor: pointer;
+      white-space: nowrap;
     }
-    button.secondary { background: #475569; }
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .connect-box button:disabled {
+      background: #475569;
+      cursor: not-allowed;
+    }
     #status {
       text-align: center;
-      margin: 12px 0;
-      font-size: 0.9rem;
+      padding: 9px 12px;
+      font-size: 0.88rem;
       color: #94a3b8;
-    }
-    #chat-box {
-      height: 280px;
-      overflow-y: auto;
       background: #0f172a;
-      border-radius: 12px;
-      padding: 14px;
-      margin: 14px 0;
+      min-height: 38px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #status.ok { color: #4ade80; font-weight: 600; }
+    #status.err { color: #f87171; }
+    #chat {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 10px;
+      -webkit-overflow-scrolling: touch;
     }
     .msg {
       max-width: 80%;
       padding: 10px 14px;
-      border-radius: 14px;
+      border-radius: 16px;
       font-size: 0.95rem;
+      line-height: 1.4;
+      word-break: break-word;
     }
     .msg.me {
       align-self: flex-end;
@@ -88,166 +123,222 @@
       background: #334155;
       border-bottom-left-radius: 4px;
     }
-    input[type="text"] {
+    .input-area {
+      display: flex;
+      gap: 8px;
+      padding: 12px 16px;
+      background: #1e293b;
+      border-top: 1px solid #334155;
+      padding-bottom: max(12px, env(safe-area-inset-bottom));
+    }
+    .input-area input {
       flex: 1;
-      padding: 12px;
-      border-radius: 10px;
-      border: 1px solid #334155;
+      padding: 13px 16px;
+      border-radius: 24px;
+      border: none;
       background: #0f172a;
       color: white;
+      font-size: 1rem;
+      outline: none;
+    }
+    .input-area button {
+      width: 50px;
+      height: 50px;
+      border-radius: 50%;
+      border: none;
+      background: #3b82f6;
+      color: white;
+      font-size: 1.25rem;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .input-area input:disabled,
+    .input-area button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
     }
   </style>
 </head>
 <body>
-  <h1>Chat Antar Perangkat</h1>
 
-  <div class="card">
-    <!-- Langkah 1 -->
-    <div class="step" id="step1">
-      <h3>1. Buat koneksi (Perangkat A)</h3>
-      <button onclick="createOffer()">Buat Kode Undangan</button>
-      <textarea id="offer" placeholder="Kode undangan akan muncul di sini..." readonly style="margin-top:10px"></textarea>
-      <div class="row">
-        <button class="secondary" onclick="copyText('offer')">Salin Kode</button>
-      </div>
+  <header>
+    <h1>Chat Multi Perangkat</h1>
+    <div class="id-row">
+      <div id="myId">Menghubungkan...</div>
+      <button class="copy-btn" onclick="copyId()">Salin ID</button>
     </div>
+  </header>
 
-    <!-- Langkah 2 -->
-    <div class="step" id="step2">
-      <h3>2. Tempel kode dari perangkat lain</h3>
-      <textarea id="answer" placeholder="Tempel kode di sini lalu klik Hubungkan"></textarea>
-      <div class="row">
-        <button onclick="handleAnswer()">Hubungkan</button>
-      </div>
-    </div>
+  <div class="connect-box">
+    <input type="text" id="peerIdInput" placeholder="Tempel ID teman di sini..." autocomplete="off">
+    <button id="connectBtn" onclick="connectToPeer()" disabled>Hubungkan</button>
+  </div>
 
-    <div id="status">Status: Belum terhubung</div>
+  <div id="status">Sedang menyambung ke server...</div>
 
-    <div id="chat-box"></div>
+  <div id="chat"></div>
 
-    <div class="row">
-      <input type="text" id="message" placeholder="Ketik pesan..." disabled onkeydown="if(event.key==='Enter')sendMessage()">
-      <button id="sendBtn" onclick="sendMessage()" disabled>Kirim</button>
-    </div>
+  <div class="input-area">
+    <input type="text" id="message" placeholder="Ketik pesan..." disabled autocomplete="off">
+    <button id="sendBtn" onclick="sendMessage()" disabled>➤</button>
   </div>
 
   <script>
-    let pc = null;
-    let channel = null;
-    let isInitiator = false;
+    let peer = null;
+    let conn = null;
+    let myId = null;
 
-    const config = {
-      iceServers: [
-        { urls: 'stun:stun.l.google.com:19302' },
-        { urls: 'stun:stun1.l.google.com:19302' },
-        { urls: 'stun:stun2.l.google.com:19302' }
-      ]
-    };
-
-    function setStatus(text) {
-      document.getElementById('status').textContent = 'Status: ' + text;
+    function setStatus(text, type = '') {
+      const el = document.getElementById('status');
+      el.textContent = text;
+      el.className = type;
     }
 
-    function createOffer() {
-      isInitiator = true;
-      pc = new RTCPeerConnection(config);
-      
-      channel = pc.createDataChannel('chat');
-      setupChannel();
-
-      pc.onicecandidate = (e) => {
-        if (e.candidate === null) {
-          document.getElementById('offer').value = JSON.stringify(pc.localDescription);
-          setStatus('Kode undangan siap. Kirim ke perangkat lain.');
-        }
-      };
-
-      pc.createOffer().then(offer => pc.setLocalDescription(offer));
-    }
-
-    function handleAnswer() {
-      const text = document.getElementById('answer').value.trim();
-      if (!text) return alert('Tempel kodenya dulu');
-
-      try {
-        const data = JSON.parse(text);
-
-        if (data.type === 'offer') {
-          // Perangkat B menerima offer
-          isInitiator = false;
-          pc = new RTCPeerConnection(config);
-
-          pc.ondatachannel = (e) => {
-            channel = e.channel;
-            setupChannel();
-          };
-
-          pc.onicecandidate = (e) => {
-            if (e.candidate === null) {
-              document.getElementById('offer').value = JSON.stringify(pc.localDescription);
-              setStatus('Jawaban siap. Kirim balik ke perangkat A.');
-              document.getElementById('step1').style.display = 'block';
-            }
-          };
-
-          pc.setRemoteDescription(data)
-            .then(() => pc.createAnswer())
-            .then(answer => pc.setLocalDescription(answer));
-
-        } else if (data.type === 'answer') {
-          // Perangkat A menerima answer
-          pc.setRemoteDescription(data)
-            .then(() => setStatus('Terhubung!'));
-        }
-      } catch (err) {
-        alert('Kode tidak valid');
+    function enableChat(on) {
+      document.getElementById('message').disabled = !on;
+      document.getElementById('sendBtn').disabled = !on;
+      document.getElementById('connectBtn').disabled = on;
+      if (on) {
+        document.getElementById('message').focus();
       }
     }
 
-    function setupChannel() {
-      channel.onopen = () => {
-        setStatus('Terhubung! Silakan chat.');
-        document.getElementById('message').disabled = false;
-        document.getElementById('sendBtn').disabled = false;
-        document.getElementById('step1').style.display = 'none';
-        document.getElementById('step2').style.display = 'none';
-      };
+    // Inisialisasi
+    peer = new Peer({
+      debug: 1,
+      config: {
+        iceServers: [
+          { urls: 'stun:stun.l.google.com:19302' },
+          { urls: 'stun:stun1.l.google.com:19302' },
+          { urls: 'stun:stun2.l.google.com:19302' },
+          { urls: 'stun:stun.cloudflare.com:3478' }
+        ]
+      }
+    });
 
-      channel.onmessage = (e) => {
-        addMessage(e.data, 'other');
-      };
+    peer.on('open', (id) => {
+      myId = id;
+      document.getElementById('myId').textContent = id;
+      document.getElementById('connectBtn').disabled = false;
+      setStatus('Siap. Bagikan ID kamu ke teman, lalu tempel ID mereka.');
+    });
 
-      channel.onclose = () => {
+    peer.on('connection', (c) => {
+      if (conn && conn.open) {
+        c.close(); // tolak koneksi ganda
+        return;
+      }
+      conn = c;
+      setupConnection();
+    });
+
+    peer.on('error', (err) => {
+      console.error(err);
+      let msg = 'Error: ' + err.type;
+      if (err.type === 'peer-unavailable') msg = 'ID tidak ditemukan / offline';
+      if (err.type === 'network') msg = 'Gagal ke server. Coba refresh atau ganti jaringan';
+      setStatus(msg, 'err');
+    });
+
+    peer.on('disconnected', () => {
+      setStatus('Terputus dari server. Mencoba sambung ulang...', 'err');
+      setTimeout(() => {
+        if (peer && !peer.destroyed) peer.reconnect();
+      }, 1500);
+    });
+
+    function connectToPeer() {
+      const id = document.getElementById('peerIdInput').value.trim();
+      if (!id) {
+        alert('Masukkan ID teman dulu');
+        return;
+      }
+      if (id === myId) {
+        alert('Tidak bisa connect ke ID sendiri');
+        return;
+      }
+      if (!peer || !peer.open) {
+        alert('Masih menyambung ke server, tunggu sebentar...');
+        return;
+      }
+
+      if (conn) {
+        try { conn.close(); } catch(e) {}
+      }
+
+      setStatus('Menghubungkan ke ' + id + '...');
+      conn = peer.connect(id, { reliable: true });
+      setupConnection();
+    }
+
+    function setupConnection() {
+      conn.on('open', () => {
+        setStatus('✅ Terhubung dengan ' + conn.peer, 'ok');
+        enableChat(true);
+      });
+
+      conn.on('data', (data) => {
+        addMessage(String(data), 'other');
+      });
+
+      conn.on('close', () => {
         setStatus('Koneksi terputus');
-        document.getElementById('message').disabled = true;
-        document.getElementById('sendBtn').disabled = true;
-      };
+        enableChat(false);
+        conn = null;
+      });
+
+      conn.on('error', (err) => {
+        setStatus('Error koneksi', 'err');
+        console.error(err);
+      });
     }
 
     function sendMessage() {
       const input = document.getElementById('message');
       const text = input.value.trim();
-      if (!text || !channel || channel.readyState !== 'open') return;
+      if (!text || !conn || !conn.open) return;
 
-      channel.send(text);
+      conn.send(text);
       addMessage(text, 'me');
       input.value = '';
+      input.focus();
     }
 
+    document.getElementById('message').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        sendMessage();
+      }
+    });
+
     function addMessage(text, type) {
-      const box = document.getElementById('chat-box');
+      const chat = document.getElementById('chat');
       const div = document.createElement('div');
       div.className = 'msg ' + type;
       div.textContent = text;
-      box.appendChild(div);
-      box.scrollTop = box.scrollHeight;
+      chat.appendChild(div);
+      chat.scrollTop = chat.scrollHeight;
     }
 
-    function copyText(id) {
-      const el = document.getElementById(id);
-      el.select();
-      document.execCommand('copy');
-      setStatus('Kode berhasil disalin!');
+    function copyId() {
+      if (!myId) return;
+      navigator.clipboard.writeText(myId).then(() => {
+        setStatus('ID berhasil disalin!');
+        setTimeout(() => {
+          if (!conn || !conn.open) {
+            setStatus('Siap. Bagikan ID kamu ke teman, lalu tempel ID mereka.');
+          }
+        }, 1500);
+      }).catch(() => {
+        // fallback
+        const el = document.getElementById('myId');
+        const range = document.createRange();
+        range.selectNode(el);
+        window.getSelection().removeAllRanges();
+        window.getSelection().addRange(range);
+        document.execCommand('copy');
+        setStatus('ID berhasil disalin!');
+      });
     }
   </script>
 </body>
