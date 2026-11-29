@@ -8,7 +8,7 @@
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      font-family: system-ui, -apple-system, sans-serif;
       background: #0f172a;
       color: #e2e8f0;
       height: 100vh;
@@ -22,10 +22,7 @@
       text-align: center;
       border-bottom: 1px solid #334155;
     }
-    header h1 {
-      font-size: 1.15rem;
-      margin-bottom: 8px;
-    }
+    header h1 { font-size: 1.15rem; margin-bottom: 8px; }
     .id-row {
       display: flex;
       justify-content: center;
@@ -77,7 +74,6 @@
       color: white;
       font-weight: 600;
       cursor: pointer;
-      white-space: nowrap;
     }
     .connect-box button:disabled {
       background: #475569;
@@ -103,7 +99,6 @@
       display: flex;
       flex-direction: column;
       gap: 10px;
-      -webkit-overflow-scrolling: touch;
     }
     .msg {
       max-width: 80%;
@@ -150,7 +145,6 @@
       color: white;
       font-size: 1.25rem;
       cursor: pointer;
-      flex-shrink: 0;
     }
     .input-area input:disabled,
     .input-area button:disabled {
@@ -198,34 +192,48 @@
       document.getElementById('message').disabled = !on;
       document.getElementById('sendBtn').disabled = !on;
       document.getElementById('connectBtn').disabled = on;
-      if (on) {
-        document.getElementById('message').focus();
-      }
+      if (on) document.getElementById('message').focus();
     }
 
-    // Inisialisasi
+    // ICE + TURN servers (lebih baik untuk beda jaringan)
+    const iceServers = [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'stun:stun2.l.google.com:19302' },
+      { urls: 'stun:stun.cloudflare.com:3478' },
+      // Free TURN (terbatas, tapi membantu)
+      {
+        urls: 'turn:openrelay.metered.ca:80',
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
+      },
+      {
+        urls: 'turn:openrelay.metered.ca:443',
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
+      },
+      {
+        urls: 'turn:openrelay.metered.ca:443?transport=tcp',
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
+      }
+    ];
+
     peer = new Peer({
       debug: 1,
-      config: {
-        iceServers: [
-          { urls: 'stun:stun.l.google.com:19302' },
-          { urls: 'stun:stun1.l.google.com:19302' },
-          { urls: 'stun:stun2.l.google.com:19302' },
-          { urls: 'stun:stun.cloudflare.com:3478' }
-        ]
-      }
+      config: { iceServers }
     });
 
     peer.on('open', (id) => {
       myId = id;
       document.getElementById('myId').textContent = id;
       document.getElementById('connectBtn').disabled = false;
-      setStatus('Siap. Bagikan ID kamu ke teman, lalu tempel ID mereka.');
+      setStatus('Siap. Bagikan ID ke teman.');
     });
 
     peer.on('connection', (c) => {
       if (conn && conn.open) {
-        c.close(); // tolak koneksi ganda
+        c.close();
         return;
       }
       conn = c;
@@ -236,12 +244,12 @@
       console.error(err);
       let msg = 'Error: ' + err.type;
       if (err.type === 'peer-unavailable') msg = 'ID tidak ditemukan / offline';
-      if (err.type === 'network') msg = 'Gagal ke server. Coba refresh atau ganti jaringan';
+      if (err.type === 'network') msg = 'Gagal ke server. Coba refresh';
       setStatus(msg, 'err');
     });
 
     peer.on('disconnected', () => {
-      setStatus('Terputus dari server. Mencoba sambung ulang...', 'err');
+      setStatus('Terputus dari server. Menyambung ulang...', 'err');
       setTimeout(() => {
         if (peer && !peer.destroyed) peer.reconnect();
       }, 1500);
@@ -249,22 +257,11 @@
 
     function connectToPeer() {
       const id = document.getElementById('peerIdInput').value.trim();
-      if (!id) {
-        alert('Masukkan ID teman dulu');
-        return;
-      }
-      if (id === myId) {
-        alert('Tidak bisa connect ke ID sendiri');
-        return;
-      }
-      if (!peer || !peer.open) {
-        alert('Masih menyambung ke server, tunggu sebentar...');
-        return;
-      }
+      if (!id) return alert('Masukkan ID teman dulu');
+      if (id === myId) return alert('Tidak bisa connect ke ID sendiri');
+      if (!peer || !peer.open) return alert('Masih menyambung, tunggu sebentar');
 
-      if (conn) {
-        try { conn.close(); } catch(e) {}
-      }
+      if (conn) try { conn.close(); } catch(e) {}
 
       setStatus('Menghubungkan ke ' + id + '...');
       conn = peer.connect(id, { reliable: true });
@@ -277,9 +274,7 @@
         enableChat(true);
       });
 
-      conn.on('data', (data) => {
-        addMessage(String(data), 'other');
-      });
+      conn.on('data', (data) => addMessage(String(data), 'other'));
 
       conn.on('close', () => {
         setStatus('Koneksi terputus');
@@ -304,7 +299,7 @@
       input.focus();
     }
 
-    document.getElementById('message').addEventListener('keydown', (e) => {
+    document.getElementById('message').addEventListener('keydown', e => {
       if (e.key === 'Enter') {
         e.preventDefault();
         sendMessage();
@@ -325,12 +320,9 @@
       navigator.clipboard.writeText(myId).then(() => {
         setStatus('ID berhasil disalin!');
         setTimeout(() => {
-          if (!conn || !conn.open) {
-            setStatus('Siap. Bagikan ID kamu ke teman, lalu tempel ID mereka.');
-          }
+          if (!conn || !conn.open) setStatus('Siap. Bagikan ID ke teman.');
         }, 1500);
       }).catch(() => {
-        // fallback
         const el = document.getElementById('myId');
         const range = document.createRange();
         range.selectNode(el);
