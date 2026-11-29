@@ -4,11 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Chat Antar Perangkat</title>
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: system-ui, -apple-system, sans-serif;
+      font-family: system-ui, sans-serif;
       background: #0f172a;
       color: #e2e8f0;
       min-height: 100vh;
@@ -17,30 +17,26 @@
       align-items: center;
       padding: 20px;
     }
-    h1 { margin-bottom: 16px; font-size: 1.5rem; }
+    h1 { margin-bottom: 16px; font-size: 1.4rem; }
     .card {
       background: #1e293b;
       border-radius: 16px;
       padding: 20px;
       width: 100%;
       max-width: 480px;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.3);
     }
     .id-box {
       background: #0f172a;
       border: 1px solid #334155;
       border-radius: 10px;
       padding: 12px;
-      margin: 12px 0;
+      margin: 10px 0 16px;
       word-break: break-all;
       font-family: monospace;
       font-size: 0.95rem;
+      user-select: all;
     }
-    .row {
-      display: flex;
-      gap: 8px;
-      margin-bottom: 12px;
-    }
+    .row { display: flex; gap: 8px; margin-bottom: 12px; }
     input {
       flex: 1;
       padding: 12px;
@@ -51,29 +47,23 @@
       font-size: 1rem;
     }
     button {
-      padding: 12px 18px;
+      padding: 12px 16px;
       border: none;
       border-radius: 10px;
       background: #3b82f6;
       color: white;
       font-weight: 600;
       cursor: pointer;
-      white-space: nowrap;
     }
-    button:disabled {
-      background: #475569;
-      cursor: not-allowed;
-    }
-    button.secondary {
-      background: #64748b;
-    }
+    button:disabled { background: #475569; cursor: not-allowed; }
     #status {
-      margin: 8px 0 16px;
+      margin-bottom: 14px;
       font-size: 0.9rem;
       color: #94a3b8;
+      min-height: 20px;
     }
     #chat-box {
-      height: 320px;
+      height: 300px;
       overflow-y: auto;
       background: #0f172a;
       border-radius: 12px;
@@ -100,12 +90,7 @@
       background: #334155;
       border-bottom-left-radius: 4px;
     }
-    .msg small {
-      display: block;
-      font-size: 0.7rem;
-      opacity: 0.7;
-      margin-top: 4px;
-    }
+    .error { color: #f87171; }
   </style>
 </head>
 <body>
@@ -113,19 +98,20 @@
 
   <div class="card">
     <div>ID Perangkat Ini:</div>
-    <div class="id-box" id="my-id">Menunggu...</div>
+    <div class="id-box" id="my-id">Menghubungkan ke server...</div>
 
     <div class="row">
-      <input type="text" id="peer-id" placeholder="Masukkan ID perangkat lain">
+      <input type="text" id="peer-id" placeholder="Tempel ID perangkat lain di sini">
       <button id="connect-btn" onclick="connectToPeer()">Hubungkan</button>
     </div>
 
-    <div id="status">Status: Belum terhubung</div>
+    <div id="status">Status: Sedang menyambung ke server...</div>
 
     <div id="chat-box"></div>
 
     <div class="row">
-      <input type="text" id="message" placeholder="Ketik pesan..." disabled onkeydown="if(event.key==='Enter') sendMessage()">
+      <input type="text" id="message" placeholder="Ketik pesan..." disabled 
+             onkeydown="if(event.key==='Enter') sendMessage()">
       <button id="send-btn" onclick="sendMessage()" disabled>Kirim</button>
     </div>
   </div>
@@ -134,9 +120,21 @@
     let peer = null;
     let conn = null;
 
-    // Inisialisasi Peer
+    function setStatus(text, isError = false) {
+      const el = document.getElementById('status');
+      el.textContent = 'Status: ' + text;
+      el.className = isError ? 'error' : '';
+    }
+
+    // Inisialisasi PeerJS
     peer = new Peer({
-      debug: 1
+      debug: 2,
+      config: {
+        iceServers: [
+          { urls: 'stun:stun.l.google.com:19302' },
+          { urls: 'stun:stun1.l.google.com:19302' }
+        ]
+      }
     });
 
     peer.on('open', (id) => {
@@ -147,13 +145,15 @@
     peer.on('connection', (connection) => {
       conn = connection;
       setupConnection();
-      setStatus('Terhubung dengan: ' + conn.peer);
-      enableChat(true);
     });
 
     peer.on('error', (err) => {
       console.error(err);
-      setStatus('Error: ' + err.type);
+      setStatus('Error: ' + err.type + ' - ' + (err.message || ''), true);
+
+      if (err.type === 'network' || err.type === 'server-error') {
+        setStatus('Gagal terhubung ke server PeerJS. Coba refresh atau ganti jaringan.', true);
+      }
     });
 
     function connectToPeer() {
@@ -162,15 +162,18 @@
         alert('Masukkan ID perangkat lain dulu');
         return;
       }
+      if (conn) {
+        conn.close();
+      }
 
-      conn = peer.connect(peerId);
-      setupConnection();
       setStatus('Menghubungkan ke ' + peerId + '...');
+      conn = peer.connect(peerId, { reliable: true });
+      setupConnection();
     }
 
     function setupConnection() {
       conn.on('open', () => {
-        setStatus('Terhubung dengan: ' + conn.peer);
+        setStatus('Berhasil terhubung dengan: ' + conn.peer);
         enableChat(true);
       });
 
@@ -181,6 +184,10 @@
       conn.on('close', () => {
         setStatus('Koneksi terputus');
         enableChat(false);
+      });
+
+      conn.on('error', (err) => {
+        setStatus('Error koneksi: ' + err, true);
       });
     }
 
@@ -199,25 +206,15 @@
       const box = document.getElementById('chat-box');
       const div = document.createElement('div');
       div.className = 'msg ' + type;
-      div.innerHTML = `${escapeHtml(text)}<small>${new Date().toLocaleTimeString()}</small>`;
+      div.textContent = text;
       box.appendChild(div);
       box.scrollTop = box.scrollHeight;
-    }
-
-    function setStatus(text) {
-      document.getElementById('status').textContent = 'Status: ' + text;
     }
 
     function enableChat(enabled) {
       document.getElementById('message').disabled = !enabled;
       document.getElementById('send-btn').disabled = !enabled;
       document.getElementById('connect-btn').disabled = enabled;
-    }
-
-    function escapeHtml(text) {
-      const div = document.createElement('div');
-      div.textContent = text;
-      return div.innerHTML;
     }
   </script>
 </body>
