@@ -3,8 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Chat Antar Perangkat</title>
-  <script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+  <title>Chat Antar Perangkat (Stabil)</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -12,42 +11,41 @@
       background: #0f172a;
       color: #e2e8f0;
       min-height: 100vh;
+      padding: 16px;
       display: flex;
       flex-direction: column;
       align-items: center;
-      padding: 20px;
     }
-    h1 { margin-bottom: 16px; font-size: 1.4rem; }
+    h1 { font-size: 1.4rem; margin-bottom: 12px; }
     .card {
       background: #1e293b;
       border-radius: 16px;
       padding: 20px;
       width: 100%;
-      max-width: 480px;
+      max-width: 520px;
     }
-    .id-box {
+    .step {
       background: #0f172a;
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+    .step h3 { font-size: 0.95rem; margin-bottom: 8px; color: #94a3b8; }
+    textarea {
+      width: 100%;
+      height: 90px;
+      background: #1e293b;
       border: 1px solid #334155;
       border-radius: 10px;
-      padding: 12px;
-      margin: 10px 0 16px;
-      word-break: break-all;
-      font-family: monospace;
-      font-size: 0.95rem;
-      user-select: all;
+      color: white;
+      padding: 10px;
+      font-size: 0.85rem;
+      resize: vertical;
     }
-    .row { display: flex; gap: 8px; margin-bottom: 12px; }
-    input {
+    .row { display: flex; gap: 8px; margin-top: 10px; }
+    button {
       flex: 1;
       padding: 12px;
-      border-radius: 10px;
-      border: 1px solid #334155;
-      background: #0f172a;
-      color: white;
-      font-size: 1rem;
-    }
-    button {
-      padding: 12px 16px;
       border: none;
       border-radius: 10px;
       background: #3b82f6;
@@ -55,20 +53,21 @@
       font-weight: 600;
       cursor: pointer;
     }
-    button:disabled { background: #475569; cursor: not-allowed; }
+    button.secondary { background: #475569; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
     #status {
-      margin-bottom: 14px;
+      text-align: center;
+      margin: 12px 0;
       font-size: 0.9rem;
       color: #94a3b8;
-      min-height: 20px;
     }
     #chat-box {
-      height: 300px;
+      height: 280px;
       overflow-y: auto;
       background: #0f172a;
       border-radius: 12px;
       padding: 14px;
-      margin-bottom: 12px;
+      margin: 14px 0;
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -78,7 +77,6 @@
       padding: 10px 14px;
       border-radius: 14px;
       font-size: 0.95rem;
-      line-height: 1.4;
     }
     .msg.me {
       align-self: flex-end;
@@ -90,116 +88,150 @@
       background: #334155;
       border-bottom-left-radius: 4px;
     }
-    .error { color: #f87171; }
+    input[type="text"] {
+      flex: 1;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: white;
+    }
   </style>
 </head>
 <body>
   <h1>Chat Antar Perangkat</h1>
 
   <div class="card">
-    <div>ID Perangkat Ini:</div>
-    <div class="id-box" id="my-id">Menghubungkan ke server...</div>
-
-    <div class="row">
-      <input type="text" id="peer-id" placeholder="Tempel ID perangkat lain di sini">
-      <button id="connect-btn" onclick="connectToPeer()">Hubungkan</button>
+    <!-- Langkah 1 -->
+    <div class="step" id="step1">
+      <h3>1. Buat koneksi (Perangkat A)</h3>
+      <button onclick="createOffer()">Buat Kode Undangan</button>
+      <textarea id="offer" placeholder="Kode undangan akan muncul di sini..." readonly style="margin-top:10px"></textarea>
+      <div class="row">
+        <button class="secondary" onclick="copyText('offer')">Salin Kode</button>
+      </div>
     </div>
 
-    <div id="status">Status: Sedang menyambung ke server...</div>
+    <!-- Langkah 2 -->
+    <div class="step" id="step2">
+      <h3>2. Tempel kode dari perangkat lain</h3>
+      <textarea id="answer" placeholder="Tempel kode di sini lalu klik Hubungkan"></textarea>
+      <div class="row">
+        <button onclick="handleAnswer()">Hubungkan</button>
+      </div>
+    </div>
+
+    <div id="status">Status: Belum terhubung</div>
 
     <div id="chat-box"></div>
 
     <div class="row">
-      <input type="text" id="message" placeholder="Ketik pesan..." disabled 
-             onkeydown="if(event.key==='Enter') sendMessage()">
-      <button id="send-btn" onclick="sendMessage()" disabled>Kirim</button>
+      <input type="text" id="message" placeholder="Ketik pesan..." disabled onkeydown="if(event.key==='Enter')sendMessage()">
+      <button id="sendBtn" onclick="sendMessage()" disabled>Kirim</button>
     </div>
   </div>
 
   <script>
-    let peer = null;
-    let conn = null;
+    let pc = null;
+    let channel = null;
+    let isInitiator = false;
 
-    function setStatus(text, isError = false) {
-      const el = document.getElementById('status');
-      el.textContent = 'Status: ' + text;
-      el.className = isError ? 'error' : '';
+    const config = {
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' },
+        { urls: 'stun:stun2.l.google.com:19302' }
+      ]
+    };
+
+    function setStatus(text) {
+      document.getElementById('status').textContent = 'Status: ' + text;
     }
 
-    // Inisialisasi PeerJS
-    peer = new Peer({
-      debug: 2,
-      config: {
-        iceServers: [
-          { urls: 'stun:stun.l.google.com:19302' },
-          { urls: 'stun:stun1.l.google.com:19302' }
-        ]
-      }
-    });
+    function createOffer() {
+      isInitiator = true;
+      pc = new RTCPeerConnection(config);
+      
+      channel = pc.createDataChannel('chat');
+      setupChannel();
 
-    peer.on('open', (id) => {
-      document.getElementById('my-id').textContent = id;
-      setStatus('Siap. Bagikan ID ini ke perangkat lain.');
-    });
+      pc.onicecandidate = (e) => {
+        if (e.candidate === null) {
+          document.getElementById('offer').value = JSON.stringify(pc.localDescription);
+          setStatus('Kode undangan siap. Kirim ke perangkat lain.');
+        }
+      };
 
-    peer.on('connection', (connection) => {
-      conn = connection;
-      setupConnection();
-    });
-
-    peer.on('error', (err) => {
-      console.error(err);
-      setStatus('Error: ' + err.type + ' - ' + (err.message || ''), true);
-
-      if (err.type === 'network' || err.type === 'server-error') {
-        setStatus('Gagal terhubung ke server PeerJS. Coba refresh atau ganti jaringan.', true);
-      }
-    });
-
-    function connectToPeer() {
-      const peerId = document.getElementById('peer-id').value.trim();
-      if (!peerId) {
-        alert('Masukkan ID perangkat lain dulu');
-        return;
-      }
-      if (conn) {
-        conn.close();
-      }
-
-      setStatus('Menghubungkan ke ' + peerId + '...');
-      conn = peer.connect(peerId, { reliable: true });
-      setupConnection();
+      pc.createOffer().then(offer => pc.setLocalDescription(offer));
     }
 
-    function setupConnection() {
-      conn.on('open', () => {
-        setStatus('Berhasil terhubung dengan: ' + conn.peer);
-        enableChat(true);
-      });
+    function handleAnswer() {
+      const text = document.getElementById('answer').value.trim();
+      if (!text) return alert('Tempel kodenya dulu');
 
-      conn.on('data', (data) => {
-        addMessage(data, 'other');
-      });
+      try {
+        const data = JSON.parse(text);
 
-      conn.on('close', () => {
+        if (data.type === 'offer') {
+          // Perangkat B menerima offer
+          isInitiator = false;
+          pc = new RTCPeerConnection(config);
+
+          pc.ondatachannel = (e) => {
+            channel = e.channel;
+            setupChannel();
+          };
+
+          pc.onicecandidate = (e) => {
+            if (e.candidate === null) {
+              document.getElementById('offer').value = JSON.stringify(pc.localDescription);
+              setStatus('Jawaban siap. Kirim balik ke perangkat A.');
+              document.getElementById('step1').style.display = 'block';
+            }
+          };
+
+          pc.setRemoteDescription(data)
+            .then(() => pc.createAnswer())
+            .then(answer => pc.setLocalDescription(answer));
+
+        } else if (data.type === 'answer') {
+          // Perangkat A menerima answer
+          pc.setRemoteDescription(data)
+            .then(() => setStatus('Terhubung!'));
+        }
+      } catch (err) {
+        alert('Kode tidak valid');
+      }
+    }
+
+    function setupChannel() {
+      channel.onopen = () => {
+        setStatus('Terhubung! Silakan chat.');
+        document.getElementById('message').disabled = false;
+        document.getElementById('sendBtn').disabled = false;
+        document.getElementById('step1').style.display = 'none';
+        document.getElementById('step2').style.display = 'none';
+      };
+
+      channel.onmessage = (e) => {
+        addMessage(e.data, 'other');
+      };
+
+      channel.onclose = () => {
         setStatus('Koneksi terputus');
-        enableChat(false);
-      });
-
-      conn.on('error', (err) => {
-        setStatus('Error koneksi: ' + err, true);
-      });
+        document.getElementById('message').disabled = true;
+        document.getElementById('sendBtn').disabled = true;
+      };
     }
 
     function sendMessage() {
       const input = document.getElementById('message');
       const text = input.value.trim();
-      if (!text || !conn || !conn.open) return;
+      if (!text || !channel || channel.readyState !== 'open') return;
 
-      conn.send(text);
+      channel.send(text);
       addMessage(text, 'me');
       input.value = '';
-      input.focus();
     }
 
     function addMessage(text, type) {
@@ -211,10 +243,11 @@
       box.scrollTop = box.scrollHeight;
     }
 
-    function enableChat(enabled) {
-      document.getElementById('message').disabled = !enabled;
-      document.getElementById('send-btn').disabled = !enabled;
-      document.getElementById('connect-btn').disabled = enabled;
+    function copyText(id) {
+      const el = document.getElementById(id);
+      el.select();
+      document.execCommand('copy');
+      setStatus('Kode berhasil disalin!');
     }
   </script>
 </body>
